@@ -63,7 +63,7 @@ class SubscriptionSummary(BaseModel):
     next_billing_date: Optional[datetime] = None
 
 
-class InvoiceSummary(BaseModel):
+class CustomerInvoiceSummary(BaseModel):
     id: int
     invoice_number: str
     total: Decimal
@@ -90,6 +90,6 @@ class TicketSummary(BaseModel):
 
 class CustomerDetailOut(CustomerOut):
     subscriptions: List[SubscriptionSummary] = []
-    invoices: List[InvoiceSummary] = []
+    invoices: List[CustomerInvoiceSummary] = []
     payments: List[PaymentSummary] = []
     tickets: List[TicketSummary] = []

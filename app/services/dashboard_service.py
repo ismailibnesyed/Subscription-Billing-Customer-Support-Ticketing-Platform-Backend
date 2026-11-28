@@ -33,7 +33,7 @@ from app.core.exceptions import Forbidden
 from app.models import (
     Customer, Invoice, Organization, Payment, PaymentAttempt, Plan, Refund, Subscription, Ticket, User,
 )
-from app.schemas.customer import InvoiceSummary, PaymentSummary, SubscriptionSummary, TicketSummary
+from app.schemas.customer import CustomerInvoiceSummary, PaymentSummary, SubscriptionSummary, TicketSummary
 from app.schemas.dashboard import (
     AdminDashboard, AgentDashboard, CustomerDashboard, MonthRevenue, OrganizationRow, PaymentStats,
     PlatformDashboard, RevenueOverview, SlaPerformance, SubscriptionStats, TicketStats,
@@ -305,7 +305,7 @@ def customer_dashboard(db: Session, user: User) -> CustomerDashboard:
         amount_due=to_money(_dec(amount_due)),
         has_failed_payment=_count(db, Payment, Payment.customer_id == customer.id, Payment.status == PaymentStatus.FAILED) > 0,
         unread_notifications=notification_service.unread_count(db, user),
-        recent_invoices=[InvoiceSummary(id=i.id, invoice_number=i.invoice_number, total=i.total,
+        recent_invoices=[CustomerInvoiceSummary(id=i.id, invoice_number=i.invoice_number, total=i.total,
                                         status=i.status, issued_at=i.issued_at) for i in invoices],
         recent_payments=[PaymentSummary(id=p.id, invoice_id=p.invoice_id, amount=p.amount, status=p.status,
                                         failure_reason=p.failure_reason, created_at=p.created_at) for p in payments],

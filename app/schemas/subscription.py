@@ -6,10 +6,12 @@
 
 
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from typing import Optional
 from datetime import datetime
 from decimal import Decimal
+
+from app.core.enums import BillingPeriod, SubscriptionStatus
 
 
 # 1. Subscription Create Schema
@@ -25,6 +27,25 @@ class ChangePlanRequest(BaseModel):
 # 3. Cancel Subscription Schema
 class CancelRequest(BaseModel):
     at_period_end: bool = True
+    reason: Optional[str] = Field(default=None, max_length=255)
+
+
+# 4. Proration Preview Response Schema
+class ProrationPreviewOut(BaseModel):
+    current_plan_id: int
+    current_plan_name: str
+    new_plan_id: int
+    new_plan_name: str
+    credit: Decimal
+    charge: Decimal
+    net_amount: Decimal
+    tax_percent: Decimal
+    tax_amount: Decimal
+    total_due_today: Decimal
+    remaining_days: int
+    period_days: int
+    period_resets: bool
+    next_billing_date: datetime
 
 
 # 4. Subscription Response Schema
@@ -36,8 +57,8 @@ class SubscriptionOut(BaseModel):
     plan_id: int
     plan_name: str
     plan_price: Decimal
-    billing_period: str
-    status: str
+    billing_period: BillingPeriod
+    status: SubscriptionStatus
     start_date: datetime
     current_period_start: datetime
     current_period_end: datetime

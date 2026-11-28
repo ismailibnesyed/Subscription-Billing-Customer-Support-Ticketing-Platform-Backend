@@ -27,7 +27,7 @@ from app.schemas.customer import (
     CustomerDetailOut,
     CustomerOut,
     CustomerUpdate,
-    InvoiceSummary,
+    CustomerInvoiceSummary,
     PaymentSummary,
     SubscriptionSummary,
     TicketSummary,
@@ -165,7 +165,7 @@ def get_customer_detail(db: Session, user: User, customer_id: int) -> CustomerDe
             for s, plan_name in subscription_rows
         ],
         invoices=[
-            InvoiceSummary(id=i.id, invoice_number=i.invoice_number, total=i.total, status=i.status, issued_at=i.issued_at)
+            CustomerInvoiceSummary(id=i.id, invoice_number=i.invoice_number, total=i.total, status=i.status, issued_at=i.issued_at)
             for i in invoices
         ],
         payments=[

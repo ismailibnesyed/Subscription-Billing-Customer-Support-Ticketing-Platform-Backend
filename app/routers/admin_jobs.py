@@ -15,17 +15,17 @@ from app.models.user import User
 router = APIRouter(prefix="/admin/jobs", tags=["admin-jobs"])
 
 
-@router.post("/run-renewals")
+@router.post("/run-renewals", response_model=dict[str, int])
 def run_renewals(user: User = Depends(current_org_admin)):
     return renewal_job.run_renewals(organization_id=user.organization_id)
 
 
-@router.post("/run-retries")
+@router.post("/run-retries", response_model=dict[str, int])
 def run_retries(user: User = Depends(current_org_admin)):
     return retry_job.run_retries(organization_id=user.organization_id)
 
 
-@router.post("/run-sla-check")
+@router.post("/run-sla-check", response_model=dict[str, int])
 def run_sla_check(_user: User = Depends(current_org_admin)):
     check = getattr(sla_job, "run_sla_check", None)
     if check is None:

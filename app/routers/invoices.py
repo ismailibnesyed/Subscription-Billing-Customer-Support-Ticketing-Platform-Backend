@@ -23,7 +23,7 @@ from app.schemas.invoice import (
 from app.services import invoice_service
 
 
-router = APIRouter(tags=["Invoices"])
+router = APIRouter(tags=["invoices"])
 
 
 # ----------------------------------------------------------------------

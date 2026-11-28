@@ -1,6 +1,14 @@
+# Python / Backend
 venv/
+.venv/
 __pycache__/
 *.pyc
-.env
-*.db
+*.pyo
 .pytest_cache/
+*.db
+*.sqlite3
+.env
+.env.local
+
+# Separate local frontend repository (if cloned inside this folder)
+frontend/

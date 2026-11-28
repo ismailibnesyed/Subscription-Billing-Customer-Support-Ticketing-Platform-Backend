@@ -40,7 +40,7 @@ def login(
     form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
     db: Session = Depends(get_db),
 ):
-    """Swagger UI Authorize বাটন এবং ফর্ম লগইনের জন্য। এখানে username ফিল্ডে email দিতে হবে।"""
+    """OAuth2 password login for Swagger UI Authorize and form clients. Enter your email in the username field."""
     user = auth_service.authenticate(db, email=form_data.username, password=form_data.password)
     return auth_service.build_token_response(user)
 

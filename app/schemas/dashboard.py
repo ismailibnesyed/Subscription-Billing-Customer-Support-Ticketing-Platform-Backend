@@ -13,7 +13,7 @@ from typing import Dict, List, Optional
 from pydantic import BaseModel
 
 from app.core.enums import OrganizationStatus
-from app.schemas.customer import InvoiceSummary, PaymentSummary, SubscriptionSummary, TicketSummary
+from app.schemas.customer import CustomerInvoiceSummary, PaymentSummary, SubscriptionSummary, TicketSummary
 from app.schemas.ticket import TicketOut
 
 
@@ -100,7 +100,7 @@ class CustomerDashboard(BaseModel):
     amount_due: Decimal
     has_failed_payment: bool
     unread_notifications: int
-    recent_invoices: List[InvoiceSummary] = []
+    recent_invoices: List[CustomerInvoiceSummary] = []
     recent_payments: List[PaymentSummary] = []
     recent_tickets: List[TicketSummary] = []
 

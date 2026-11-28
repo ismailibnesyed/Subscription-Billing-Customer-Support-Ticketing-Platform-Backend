@@ -8,6 +8,7 @@
 #   Every function checks the caller: customers only touch their own subscriptions, Org Admins
 #   (cancel/list only) stay inside their organization.
 
+from decimal import Decimal
 from typing import List, Optional
 
 from sqlalchemy import select
@@ -19,6 +20,7 @@ from app.models.customer import Customer
 from app.models.plan import Plan
 from app.models.subscription import Subscription
 from app.models.user import User
+from app.schemas.subscription import ProrationPreviewOut
 from app.services import audit_service, invoice_service, notification_service, payment_service
 from app.services.proration_service import calculate_proration
 from app.utils.dates import add_period, utcnow
@@ -95,7 +97,7 @@ def create_subscription(db: Session, user: User, plan_id: int) -> Subscription:
 
 
 # ---------------------------------------------------------------- change plan
-def change_plan(db: Session, user: User, subscription_id: int, new_plan_id: int) -> Subscription:
+def _validate_plan_change(db: Session, user: User, subscription_id: int, new_plan_id: int) -> tuple[Subscription, Plan, Plan]:
     sub = _load(db, user, subscription_id)
     if sub.status != SubscriptionStatus.ACTIVE:
         raise BusinessRuleError("Only active subscriptions can change plan")
@@ -105,17 +107,69 @@ def change_plan(db: Session, user: User, subscription_id: int, new_plan_id: int)
     old_plan = sub.plan
     if new_plan.id == old_plan.id:
         raise BusinessRuleError("You are already on this plan")
+    return sub, old_plan, new_plan
 
-    now = utcnow()
+
+def _compute_plan_change(sub: Subscription, old_plan: Plan, new_plan: Plan, now) -> dict:
     calc = calculate_proration(old_plan, new_plan, sub.current_period_start, sub.current_period_end, now)
-    if new_plan.billing_period != old_plan.billing_period:
+    period_resets = new_plan.billing_period != old_plan.billing_period
+    if period_resets:
         # Different period length: unused part of the old plan is credited, the new plan starts a fresh period.
-        net = to_money(to_money(new_plan.price) - calc["credit"])
-        sub.current_period_start = now
-        sub.current_period_end = add_period(now, new_plan.billing_period)
-        sub.next_billing_date = sub.current_period_end
+        charge = to_money(new_plan.price)
+        net = to_money(charge - calc["credit"])
+        next_end = add_period(now, new_plan.billing_period)
     else:
+        charge = calc["charge"]
         net = calc["net"]
+        next_end = sub.current_period_end
+
+    tax_percent = to_money(new_plan.tax_percent or 0)
+    tax_amount = to_money(net * tax_percent / Decimal("100"))
+    total_due = to_money(net + tax_amount)
+    return {
+        **calc,
+        "charge": charge,
+        "net": net,
+        "tax_percent": tax_percent,
+        "tax_amount": tax_amount,
+        "total_due": total_due,
+        "period_resets": period_resets,
+        "next_end": next_end,
+    }
+
+
+def preview_plan_change(db: Session, user: User, subscription_id: int, new_plan_id: int) -> ProrationPreviewOut:
+    """Estimate credit, charge, tax, and net amount due before confirming a plan change."""
+    sub, old_plan, new_plan = _validate_plan_change(db, user, subscription_id, new_plan_id)
+    now = utcnow()
+    calc = _compute_plan_change(sub, old_plan, new_plan, now)
+    return ProrationPreviewOut(
+        current_plan_id=old_plan.id,
+        current_plan_name=old_plan.name,
+        new_plan_id=new_plan.id,
+        new_plan_name=new_plan.name,
+        credit=calc["credit"],
+        charge=calc["charge"],
+        net_amount=calc["net"],
+        tax_percent=calc["tax_percent"],
+        tax_amount=calc["tax_amount"],
+        total_due_today=calc["total_due"],
+        remaining_days=calc["remaining_days"],
+        period_days=calc["period_days"],
+        period_resets=calc["period_resets"],
+        next_billing_date=calc["next_end"],
+    )
+
+
+def change_plan(db: Session, user: User, subscription_id: int, new_plan_id: int) -> Subscription:
+    sub, old_plan, new_plan = _validate_plan_change(db, user, subscription_id, new_plan_id)
+    now = utcnow()
+    calc = _compute_plan_change(sub, old_plan, new_plan, now)
+    if calc["period_resets"]:
+        sub.current_period_start = now
+        sub.current_period_end = calc["next_end"]
+        sub.next_billing_date = calc["next_end"]
+    net = calc["net"]
 
     old_values = {"plan_id": old_plan.id, "plan_name": old_plan.name}
     sub.plan = new_plan
@@ -167,7 +221,13 @@ def resume_subscription(db: Session, user: User, subscription_id: int) -> Subscr
     return sub
 
 
-def cancel_subscription(db: Session, user: User, subscription_id: int, at_period_end: bool = True) -> Subscription:
+def cancel_subscription(
+    db: Session,
+    user: User,
+    subscription_id: int,
+    at_period_end: bool = True,
+    reason: Optional[str] = None,
+) -> Subscription:
     """Customer (own) or Org Admin (same organization) cancels."""
     sub = _load(db, user, subscription_id, allow_admin=True)
     if sub.status == SubscriptionStatus.CANCELLED:
@@ -186,8 +246,10 @@ def cancel_subscription(db: Session, user: User, subscription_id: int, at_period
         sub.next_billing_date = None
         message = f"Your {sub.plan.name} subscription was cancelled."
 
-    audit_service.log(db, user, "subscription.cancel", "subscription", sub.id, old,
-                      {"status": sub.status.value, "cancel_at_period_end": sub.cancel_at_period_end})
+    new_values = {"status": sub.status.value, "cancel_at_period_end": sub.cancel_at_period_end}
+    if reason and reason.strip():
+        new_values["reason"] = reason.strip()
+    audit_service.log(db, user, "subscription.cancel", "subscription", sub.id, old, new_values)
     notification_service.notify(db, sub.customer.user_id, "Subscription cancellation", message,
                                 NotificationType.BILLING, organization_id=sub.organization_id)
     db.commit()

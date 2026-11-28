@@ -26,6 +26,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 from sqlalchemy import text
 
 from app import models as _models  # noqa: F401  (registers every table on Base.metadata)
@@ -59,9 +60,9 @@ OPENAPI_TAGS = [
     {"name": "auth", "description": "Register, login and current user"},
     {"name": "organizations", "description": "Super Admin: manage organizations"},
     {"name": "users", "description": "Org Admin: manage support agents"},
-    # {"name": "plans", "description": "Subscription plans"},
-    # {"name": "subscriptions", "description": "Subscribe, upgrade/downgrade, pause/resume, cancel"},
-    # {"name": "invoices", "description": "Invoices and invoice items"},
+    {"name": "plans", "description": "Subscription plans"},
+    {"name": "subscriptions", "description": "Subscribe, upgrade/downgrade, pause/resume, cancel"},
+    {"name": "invoices", "description": "Invoices and invoice items"},
     {"name": "payments", "description": "Payments, retries, refunds, mock gateway"},
     {"name": "customers", "description": "Customer profiles and history"},
     {"name": "tickets", "description": "Support tickets and Billing-to-Ticket View"},
@@ -70,6 +71,7 @@ OPENAPI_TAGS = [
     {"name": "notifications", "description": "In-app notifications"},
     {"name": "audit", "description": "Audit log"},
     {"name": "admin-jobs", "description": "Manual triggers for background jobs (demo)"},
+    {"name": "health", "description": "Service liveness and database readiness checks"},
 ]
 
 
@@ -161,13 +163,23 @@ def root():
     return {"name": "SubFlow API", "docs": "/docs", "api_prefix": API_PREFIX}
 
 
-@app.get("/health", tags=["health"])
+class HealthStatus(BaseModel):
+    status: str
+
+
+class DbHealthStatus(BaseModel):
+    status: str
+    database: str
+    detail: str | None = None
+
+
+@app.get("/health", tags=["health"], response_model=HealthStatus)
 def health():
     """Liveness check, used by Render and by the frontend team."""
     return {"status": "ok"}
 
 
-@app.get("/health/db", tags=["health"])
+@app.get("/health/db", tags=["health"], response_model=DbHealthStatus, response_model_exclude_none=True)
 def health_db():
     """Readiness check: confirms the database connection works."""
     try:

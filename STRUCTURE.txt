@@ -1,114 +1,121 @@
-subflow-backend/
-|-- alembic
-|   `-- README.md
-|-- app
-|   |-- core
-|   |   |-- __init__.py
-|   |   |-- config.py
-|   |   |-- database.py
-|   |   |-- deps.py
-|   |   |-- enums.py
-|   |   |-- exceptions.py
-|   |   |-- security.py
-|   |   `-- tenancy.py
-|   |-- jobs
-|   |   |-- __init__.py
-|   |   |-- renewal_job.py
-|   |   |-- retry_job.py
-|   |   |-- scheduler.py
-|   |   `-- sla_job.py
-|   |-- models
-|   |   |-- __init__.py
-|   |   |-- audit_log.py
-|   |   |-- base.py
-|   |   |-- customer.py
-|   |   |-- invoice.py
-|   |   |-- notification.py
-|   |   |-- organization.py
-|   |   |-- payment.py
-|   |   |-- plan.py
-|   |   |-- sla_policy.py
-|   |   |-- subscription.py
-|   |   |-- ticket.py
-|   |   `-- user.py
-|   |-- routers
-|   |   |-- __init__.py
-|   |   |-- admin_jobs.py
-|   |   |-- audit.py
-|   |   |-- auth.py
-|   |   |-- customers.py
-|   |   |-- dashboard.py
-|   |   |-- invoices.py
-|   |   |-- notifications.py
-|   |   |-- organizations.py
-|   |   |-- payments.py
-|   |   |-- plans.py
-|   |   |-- sla.py
-|   |   |-- subscriptions.py
-|   |   |-- tickets.py
-|   |   `-- users.py
-|   |-- schemas
-|   |   |-- __init__.py
-|   |   |-- audit.py
-|   |   |-- auth.py
-|   |   |-- common.py
-|   |   |-- customer.py
-|   |   |-- dashboard.py
-|   |   |-- invoice.py
-|   |   |-- notification.py
-|   |   |-- organization.py
-|   |   |-- payment.py
-|   |   |-- plan.py
-|   |   |-- sla.py
-|   |   |-- subscription.py
-|   |   |-- ticket.py
-|   |   `-- user.py
-|   |-- services
-|   |   |-- __init__.py
-|   |   |-- assignment_service.py
-|   |   |-- audit_service.py
-|   |   |-- auth_service.py
-|   |   |-- billing_context_service.py
-|   |   |-- customer_service.py
-|   |   |-- dashboard_service.py
-|   |   |-- invoice_service.py
-|   |   |-- mock_gateway.py
-|   |   |-- notification_service.py
-|   |   |-- organization_service.py
-|   |   |-- payment_service.py
-|   |   |-- plan_service.py
-|   |   |-- proration_service.py
-|   |   |-- refund_service.py
-|   |   |-- retry_service.py
-|   |   |-- sla_service.py
-|   |   |-- subscription_service.py
-|   |   |-- ticket_service.py
-|   |   `-- user_service.py
-|   |-- utils
-|   |   |-- __init__.py
-|   |   |-- dates.py
-|   |   |-- invoice_number.py
-|   |   |-- money.py
-|   |   `-- pagination.py
-|   |-- __init__.py
-|   `-- main.py
-|-- scripts
-|   |-- __init__.py
-|   |-- create_tables.py
-|   |-- reset_db.py
-|   `-- seed.py
-|-- tests
-|   |-- __init__.py
-|   |-- conftest.py
-|   |-- test_auth_roles.py
-|   |-- test_billing_context.py
-|   |-- test_models_smoke.py
-|   |-- test_proration.py
-|   |-- test_retry_schedule.py
-|   |-- test_sla.py
-|   `-- test_tenancy.py
-|-- .env.example
-|-- .gitignore
-|-- Dockerfile
-|-- README.md
-`-- requirements.txt
+Subscription-Billing-Customer-Support-Ticketing-Platform-Backend/
+├── alembic/
+│   └── README.md
+├── app/
+│   ├── core/                # Config, DB engine, auth deps, RBAC, tenancy, exceptions, enums
+│   │   ├── __init__.py
+│   │   ├── config.py
+│   │   ├── database.py
+│   │   ├── deps.py
+│   │   ├── enums.py
+│   │   ├── exceptions.py
+│   │   ├── security.py
+│   │   └── tenancy.py
+│   ├── jobs/                # APScheduler & recurring background tasks
+│   │   ├── __init__.py
+│   │   ├── renewal_job.py
+│   │   ├── retry_job.py
+│   │   ├── scheduler.py
+│   │   └── sla_job.py
+│   ├── models/              # SQLAlchemy 2.0 ORM models
+│   │   ├── __init__.py
+│   │   ├── audit_log.py
+│   │   ├── base.py
+│   │   ├── customer.py
+│   │   ├── invoice.py
+│   │   ├── notification.py
+│   │   ├── organization.py
+│   │   ├── payment.py
+│   │   ├── plan.py
+│   │   ├── sla_policy.py
+│   │   ├── subscription.py
+│   │   ├── ticket.py
+│   │   └── user.py
+│   ├── routers/             # FastAPI HTTP routers (/api/v1/*)
+│   │   ├── __init__.py
+│   │   ├── admin_jobs.py
+│   │   ├── audit.py
+│   │   ├── auth.py
+│   │   ├── customers.py
+│   │   ├── dashboard.py
+│   │   ├── invoices.py
+│   │   ├── main_plans.py
+│   │   ├── notifications.py
+│   │   ├── organizations.py
+│   │   ├── payments.py
+│   │   ├── plans.py
+│   │   ├── sla.py
+│   │   ├── subscriptions.py
+│   │   ├── tickets.py
+│   │   └── users.py
+│   ├── schemas/             # Pydantic v2 request/response DTOs
+│   │   ├── __init__.py
+│   │   ├── audit.py
+│   │   ├── auth.py
+│   │   ├── common.py
+│   │   ├── customer.py
+│   │   ├── dashboard.py
+│   │   ├── invoice.py
+│   │   ├── notification.py
+│   │   ├── organization.py
+│   │   ├── payment.py
+│   │   ├── plan.py
+│   │   ├── sla.py
+│   │   ├── subscription.py
+│   │   ├── ticket.py
+│   │   └── user.py
+│   ├── services/            # Business rules & domain services
+│   │   ├── __init__.py
+│   │   ├── assignment_service.py
+│   │   ├── audit_service.py
+│   │   ├── auth_service.py
+│   │   ├── billing_context_service.py
+│   │   ├── customer_service.py
+│   │   ├── dashboard_service.py
+│   │   ├── invoice_service.py
+│   │   ├── mock_gateway.py
+│   │   ├── notification_service.py
+│   │   ├── organization_service.py
+│   │   ├── payment_service.py
+│   │   ├── plan_service.py
+│   │   ├── proration_service.py
+│   │   ├── refund_service.py
+│   │   ├── retry_service.py
+│   │   ├── sla_service.py
+│   │   ├── subscription_service.py
+│   │   ├── ticket_service.py
+│   │   └── user_service.py
+│   ├── utils/               # Dates, money math, invoice numbering, pagination
+│   │   ├── __init__.py
+│   │   ├── dates.py
+│   │   ├── invoice_number.py
+│   │   ├── money.py
+│   │   └── pagination.py
+│   ├── __init__.py
+│   └── main.py
+├── scripts/                 # DB creation, reset, and demo seeding scripts
+│   ├── __init__.py
+│   ├── bootstrap_admin.py
+│   ├── create_admin.py
+│   ├── create_tables.py
+│   ├── make_token.py
+│   ├── reset_db.py
+│   └── seed.py
+├── tests/                   # Pytest unit & integration tests
+│   ├── __init__.py
+│   ├── conftest.py
+│   ├── test_api_flow.py
+│   ├── test_auth_roles.py
+│   ├── test_billing_context.py
+│   ├── test_market_features.py
+│   ├── test_models_smoke.py
+│   ├── test_proration.py
+│   ├── test_retry_schedule.py
+│   ├── test_sla.py
+│   └── test_tenancy.py
+├── .env.example
+├── .gitignore
+├── Dockerfile
+├── pyproject.toml
+├── README.md
+└── requirements.txt

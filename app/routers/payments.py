@@ -103,6 +103,11 @@ def list_refunds(
     return Page[RefundOut](items=items, total=total, page=page, page_size=page_size)
 
 
-@router.put("/gateway/mock-config")
+@router.get("/gateway/mock-config", response_model=MockGatewayConfig)
+def get_mock_gateway(_user: User = Depends(current_org_admin)):
+    return {"mode": mock_gateway.current_mode}
+
+
+@router.put("/gateway/mock-config", response_model=MockGatewayConfig)
 def configure_mock_gateway(data: MockGatewayConfig, _user: User = Depends(current_org_admin)):
     return {"mode": mock_gateway.set_mode(data.mode)}
