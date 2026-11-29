@@ -5,9 +5,8 @@
 from datetime import datetime
 from decimal import Decimal, ROUND_HALF_UP
 
-from fastapi import HTTPException
-
 from app.core.enums import InvoiceStatus, InvoiceItemType, Role
+from app.core.exceptions import NotFound
 from app.core.tenancy import scoped
 from app.models.invoice import Invoice, InvoiceItem
 from app.models.subscription import Subscription
@@ -179,10 +178,7 @@ def get_invoice(db, user, invoice_id):
         customer = getattr(user, "customer_profile", None)
 
         if customer is None:
-            raise HTTPException(
-                status_code=404,
-                detail="Invoice not found"
-            )
+            raise NotFound("Invoice not found")
 
         query = query.filter(
             Invoice.customer_id == customer.id
@@ -193,10 +189,7 @@ def get_invoice(db, user, invoice_id):
     ).first()
 
     if invoice is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Invoice not found"
-        )
+        raise NotFound("Invoice not found")
 
     return invoice
 

@@ -6,11 +6,11 @@
 
 from decimal import Decimal
 
-from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.enums import InvoiceStatus, PaymentStatus, RefundStatus
+from app.core.exceptions import BusinessRuleError, Conflict, NotFound
 from app.models.audit_log import AuditLog
 from app.models.invoice import Invoice
 from app.models.payment import Payment, Refund
@@ -27,12 +27,12 @@ def create_refund(
     # Validate the refund before changing any payment or invoice.
     payment = db.scalar(select(Payment).where(Payment.id == payment.id).with_for_update()) or payment
     if admin.organization_id != payment.organization_id:
-        raise HTTPException(status_code=404, detail="Payment not found")
+        raise NotFound("Payment not found")
     old_status = payment.status
     if amount <= 0:
-        raise HTTPException(status_code=400, detail="Refund must be greater than zero")
+        raise BusinessRuleError("Refund must be greater than zero")
     if payment.status not in (PaymentStatus.SUCCEEDED, PaymentStatus.REFUNDED):
-        raise HTTPException(status_code=409, detail="Only successful payments can be refunded")
+        raise Conflict("Only successful payments can be refunded")
 
     refunded_amount = db.scalar(
         select(func.coalesce(func.sum(Refund.amount), Decimal("0.00"))).where(
@@ -41,10 +41,7 @@ def create_refund(
         )
     ) or Decimal("0.00")
     if amount > payment.amount - refunded_amount:
-        raise HTTPException(
-            status_code=409,
-            detail="Refund amount exceeds remaining refundable amount",
-        )
+        raise Conflict("Refund amount exceeds remaining refundable amount")
 
     refund = Refund(
         organization_id=payment.organization_id,
@@ -87,7 +84,7 @@ def list_refunds(
     page_size: int = 20,
 ) -> list[Refund]:
     if page < 1 or page_size < 1:
-        raise HTTPException(status_code=400, detail="Page and page size must be positive")
+        raise BusinessRuleError("Page and page size must be positive")
     query = (
         select(Refund)
         .where(Refund.organization_id == org_id)

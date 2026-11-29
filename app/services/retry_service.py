@@ -6,7 +6,6 @@
 
 from datetime import timedelta
 
-from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -19,6 +18,7 @@ from app.core.enums import (
     Role,
     SubscriptionStatus,
 )
+from app.core.exceptions import BusinessRuleError
 from app.models.notification import Notification
 from app.models.payment import Payment, PaymentAttempt
 from app.models.subscription import Subscription
@@ -40,7 +40,7 @@ def schedule_next_retry(
     if attempt.attempt_number >= settings.MAX_RETRY_ATTEMPTS:
         return attempt
     if not settings.RETRY_SCHEDULE_DAYS:
-        raise HTTPException(status_code=500, detail="Retry schedule is empty")
+        raise BusinessRuleError("Retry schedule is empty", status_code=500, code="configuration_error")
 
     position = min(attempt.attempt_number - 1, len(settings.RETRY_SCHEDULE_DAYS) - 1)
     attempt.next_retry_at = utcnow() + timedelta(days=settings.RETRY_SCHEDULE_DAYS[position])
@@ -79,9 +79,10 @@ def run_due_retries(db: Session, organization_id: int | None = None) -> list[Pay
         if previous is None or previous.next_retry_at is None:
             continue
         if payment.invoice is None or payment.customer is None:
-            raise HTTPException(
+            raise BusinessRuleError(
+                f"Payment {payment.id} is missing invoice or customer",
                 status_code=500,
-                detail=f"Payment {payment.id} is missing invoice or customer",
+                code="data_integrity_error",
             )
 
         result = charge(payment.amount, payment.customer)

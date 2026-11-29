@@ -6,12 +6,12 @@
 
 from typing import Any, Optional
 
-from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.enums import AttemptStatus, InvoiceStatus, NotificationType, PaymentStatus, Role, SubscriptionStatus
+from app.core.exceptions import BusinessRuleError, Conflict, Forbidden, NotFound
 from app.models.customer import Customer
 from app.models.invoice import Invoice
 from app.models.payment import Payment, PaymentAttempt
@@ -27,15 +27,12 @@ def attempt_payment(db: Session, invoice: Invoice) -> Payment:
     invoice = db.scalar(select(Invoice).where(Invoice.id == invoice.id).with_for_update()) or invoice
 
     if invoice.customer is None:
-        raise HTTPException(status_code=400, detail="Invoice has no customer")
+        raise BusinessRuleError("Invoice has no customer")
     if invoice.status in (InvoiceStatus.PAID, InvoiceStatus.REFUNDED, InvoiceStatus.VOID):
-        raise HTTPException(
-            status_code=409,
-            detail=f"Invoice cannot be paid while it is {invoice.status.value}",
-        )
+        raise Conflict(f"Invoice cannot be paid while it is {invoice.status.value}")
 
     if invoice.total <= 0:
-        raise HTTPException(status_code=400, detail="There is nothing to pay on this invoice")
+        raise BusinessRuleError("There is nothing to pay on this invoice")
 
     payment = db.scalar(
         select(Payment).where(Payment.invoice_id == invoice.id).with_for_update()
@@ -52,9 +49,9 @@ def attempt_payment(db: Session, invoice: Invoice) -> Payment:
         db.flush()
     else:
         if payment.status == PaymentStatus.SUCCEEDED:
-            raise HTTPException(status_code=409, detail="Payment has already succeeded")
+            raise Conflict("Payment has already succeeded")
         if len(payment.attempts) >= settings.MAX_RETRY_ATTEMPTS:
-            raise HTTPException(status_code=409, detail="Maximum payment attempts reached")
+            raise Conflict("Maximum payment attempts reached")
         payment.amount = invoice.total
         payment.status = PaymentStatus.PENDING
 
@@ -111,7 +108,7 @@ def pay_invoice(db: Session, customer: Customer, invoice_id: int) -> Payment:
         )
     )
     if invoice is None:
-        raise HTTPException(status_code=404, detail="Invoice not found for this customer")
+        raise NotFound("Invoice not found for this customer")
     return attempt_payment(db, invoice)
 
 
@@ -123,7 +120,7 @@ def list_payments(
     page_size: int = 20,
 ) -> list[Payment]:
     if page < 1 or page_size < 1:
-        raise HTTPException(status_code=400, detail="Page and page size must be positive")
+        raise BusinessRuleError("Page and page size must be positive")
 
     query = select(Payment)
     if user.role == Role.CUSTOMER:
@@ -132,7 +129,7 @@ def list_payments(
         query = query.where(Payment.customer_id == user.customer_profile.id)
     else:
         if user.organization_id is None:
-            raise HTTPException(status_code=403, detail="User has no organization")
+            raise Forbidden("User has no organization")
         query = query.where(Payment.organization_id == user.organization_id)
 
     if status is not None:

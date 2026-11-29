@@ -4,9 +4,9 @@
 # Purpose: Business rules. Works with the DB session and models. Called by routers and jobs.
 # ----------------------------------------------------------------------
 
-from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
+from app.core.exceptions import Conflict, NotFound
 from app.models.plan import Plan
 from app.schemas.plan import PlanCreate, PlanUpdate
 from sqlalchemy.exc import IntegrityError
@@ -29,7 +29,7 @@ def create_plan(db: Session,plan_data: PlanCreate,organization_id: int, actor=No
     existing_plan = db.query(Plan).filter( Plan.organization_id == organization_id, Plan.name == plan_data.name ).first()
 
     if existing_plan:
-        raise HTTPException( status_code=409,detail="Plan name already exists" )
+        raise Conflict("Plan name already exists")
 
     new_plan = Plan(organization_id=organization_id,**plan_data.model_dump())
 
@@ -42,7 +42,7 @@ def create_plan(db: Session,plan_data: PlanCreate,organization_id: int, actor=No
 
     except IntegrityError:
         db.rollback()
-        raise HTTPException(status_code=409, detail="Plan already exists or invalid organization")
+        raise Conflict("Plan already exists or invalid organization")
 
     return new_plan
 
@@ -54,7 +54,7 @@ def update_plan( db: Session, plan_id: int, organization_id: int, plan_data: Pla
     existing_plan = db.query(Plan).filter( Plan.id == plan_id, Plan.organization_id == organization_id).first()
 
     if existing_plan is None:
-        raise HTTPException(status_code=404,  detail="Plan not found")
+        raise NotFound("Plan not found")
 
     update_data = plan_data.model_dump( exclude_unset=True )
 
@@ -63,7 +63,7 @@ def update_plan( db: Session, plan_id: int, organization_id: int, plan_data: Pla
         duplicate = db.query(Plan).filter( Plan.organization_id == organization_id, Plan.name == update_data["name"], Plan.id != plan_id).first()
 
         if duplicate:
-            raise HTTPException( status_code=409,detail="Plan name already exists" )
+            raise Conflict("Plan name already exists")
 
     old_values = _snapshot(existing_plan)
     for key, value in update_data.items():
@@ -77,7 +77,7 @@ def update_plan( db: Session, plan_id: int, organization_id: int, plan_data: Pla
 
     except IntegrityError:
         db.rollback()
-        raise HTTPException( status_code=409, detail="Could not update plan")
+        raise Conflict("Could not update plan")
     return existing_plan
 
 
@@ -100,7 +100,7 @@ def set_plan_active( db: Session, plan_id: int,organization_id: int,  flag: bool
     existing_plan = db.query(Plan).filter( Plan.id == plan_id, Plan.organization_id == organization_id ).first()
 
     if existing_plan is None:
-        raise HTTPException( status_code=404, detail="Plan not found" )
+        raise NotFound("Plan not found")
 
     existing_plan.is_active = flag
 
