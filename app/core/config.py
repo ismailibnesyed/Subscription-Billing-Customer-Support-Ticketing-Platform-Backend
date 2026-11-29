@@ -23,7 +23,14 @@ class Settings:
     RETRY_SCHEDULE_DAYS: list[int] = [int(d.strip()) for d in os.getenv("RETRY_SCHEDULE_DAYS", "1,3,5").split(",") if d.strip()]
     MAX_RETRY_ATTEMPTS: int = int(os.getenv("MAX_RETRY_ATTEMPTS", "3"))
     SCHEDULER_ENABLED: bool = os.getenv("SCHEDULER_ENABLED", "true").strip().lower() in {"1", "true", "yes", "on"}
-    CORS_ORIGINS: list[str] = [origin.strip() for origin in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",") if origin.strip()]
+    CORS_ORIGINS: list[str] = [
+        origin.strip().rstrip("/")
+        for origin in os.getenv(
+            "CORS_ORIGINS",
+            "http://localhost:5173, https://subscription-billing-customer-support.netlify.app",
+        ).split(",")
+        if origin.strip()
+    ]
     DEFAULT_TAX_PERCENT: float = float(os.getenv("DEFAULT_TAX_PERCENT", "0"))
 
 
