@@ -113,10 +113,13 @@ def register_error_handlers(application: FastAPI) -> None:
 @asynccontextmanager
 async def lifespan(application: FastAPI):
     # Startup
-    if settings.ENV == "development":
-        # Convenience for local work. Switch to Alembic migrations before production.
+    if settings.AUTO_CREATE_TABLES:
+        if engine.dialect.name == "postgresql" and settings.DB_SCHEMA != "public":
+            safe_schema = settings.DB_SCHEMA.replace('"', '""')
+            with engine.begin() as connection:
+                connection.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{safe_schema}"'))
         Base.metadata.create_all(bind=engine)
-        logger.info("Development mode: tables ensured.")
+        logger.info("Database tables ensured (dialect=%s).", engine.dialect.name)
 
     start_scheduler, stop_scheduler = _scheduler_hooks()
     scheduler_running = False
@@ -171,6 +174,8 @@ class HealthStatus(BaseModel):
 class DbHealthStatus(BaseModel):
     status: str
     database: str
+    dialect: str | None = None
+    schema_name: str | None = None
     detail: str | None = None
 
 
@@ -188,5 +193,10 @@ def health_db():
             connection.execute(text("SELECT 1"))
     except Exception as exc:  # noqa: BLE001
         logger.exception("Database health check failed")
-        return {"status": "error", "database": "unreachable", "detail": str(exc)}
-    return {"status": "ok", "database": "reachable"}
+        return {"status": "error", "database": "unreachable", "dialect": engine.dialect.name, "detail": str(exc)}
+    return {
+        "status": "ok",
+        "database": "reachable",
+        "dialect": engine.dialect.name,
+        "schema_name": settings.DB_SCHEMA if engine.dialect.name == "postgresql" else None,
+    }

@@ -15,15 +15,24 @@ except ImportError:
     pass
 
 
+def _normalize_database_url(url: str) -> str:
+    url = url.strip()
+    if url.startswith("postgres://"):
+        return "postgresql://" + url[len("postgres://"):]
+    return url
+
+
 class Settings:
     ENV: str = os.getenv("ENV", "development")
-    DATABASE_URL: str = os.getenv("DATABASE_URL", "sqlite:///./subflow.db")
+    DATABASE_URL: str = _normalize_database_url(os.getenv("DATABASE_URL", "sqlite:///./subflow.db"))
     DB_SCHEMA: str = os.getenv("DB_SCHEMA", "public").strip() or "public"
     SECRET_KEY: str = os.getenv("SECRET_KEY", "347b2dc119ab5c530c15eb1594140ac03280b6108abf0fa6f9acfac224943755")
     ACCESS_TOKEN_EXPIRE_MINUTES: int = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60"))
     RETRY_SCHEDULE_DAYS: list[int] = [int(d.strip()) for d in os.getenv("RETRY_SCHEDULE_DAYS", "1,3,5").split(",") if d.strip()]
     MAX_RETRY_ATTEMPTS: int = int(os.getenv("MAX_RETRY_ATTEMPTS", "3"))
     SCHEDULER_ENABLED: bool = os.getenv("SCHEDULER_ENABLED", "true").strip().lower() in {"1", "true", "yes", "on"}
+    AUTO_CREATE_TABLES: bool = os.getenv("AUTO_CREATE_TABLES", "true").strip().lower() in {"1", "true", "yes", "on"}
+    ALLOW_TEST_EMAILS: bool = os.getenv("ALLOW_TEST_EMAILS", "true").strip().lower() in {"1", "true", "yes", "on"}
     CORS_ORIGINS: list[str] = [
         origin.strip().rstrip("/")
         for origin in os.getenv(
@@ -42,8 +51,8 @@ class Settings:
 settings = Settings()
 
 # The demo accounts use the reserved ".test" domain (admin@acme.test ...). Pydantic's EmailStr rejects
-# those by default, which makes login and /auth/me fail for the seeded users. Allow them outside production.
-if settings.ENV != "production":
+# those by default, which makes login and /auth/me fail for the seeded users.
+if settings.ENV != "production" or settings.ALLOW_TEST_EMAILS:
     try:
         import email_validator
         email_validator.TEST_ENVIRONMENT = True
