@@ -378,6 +378,10 @@ The backend structure defines the following settings:
   ----------------------------------- -----------------------------------
   `DATABASE_URL`                      SQLAlchemy database connection URL
 
+  `DB_SCHEMA`                         PostgreSQL schema used by the app; use
+                                      `subflow` for the imported Subflow data
+                                      or `public` for a standard setup
+
   `SECRET_KEY`                        Secret used for JWT signing
 
   `ACCESS_TOKEN_EXPIRE_MINUTES`       JWT access-token lifetime

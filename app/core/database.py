@@ -32,6 +32,14 @@ engine = create_engine(
     **_engine_options,
 )
 
+# The SQLite imports live in their own PostgreSQL schemas to preserve the
+# independent ID spaces of subflow.db and test_flow.db. Let the app select one
+# schema while leaving SQLite and the default PostgreSQL public schema alone.
+if engine.dialect.name == "postgresql":
+    engine = engine.execution_options(
+        schema_translate_map={None: settings.DB_SCHEMA}
+    )
+
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
 

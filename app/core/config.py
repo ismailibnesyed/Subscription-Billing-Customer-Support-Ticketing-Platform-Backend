@@ -18,6 +18,7 @@ except ImportError:
 class Settings:
     ENV: str = os.getenv("ENV", "development")
     DATABASE_URL: str = os.getenv("DATABASE_URL", "sqlite:///./subflow.db")
+    DB_SCHEMA: str = os.getenv("DB_SCHEMA", "public").strip() or "public"
     SECRET_KEY: str = os.getenv("SECRET_KEY", "347b2dc119ab5c530c15eb1594140ac03280b6108abf0fa6f9acfac224943755")
     ACCESS_TOKEN_EXPIRE_MINUTES: int = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60"))
     RETRY_SCHEDULE_DAYS: list[int] = [int(d.strip()) for d in os.getenv("RETRY_SCHEDULE_DAYS", "1,3,5").split(",") if d.strip()]
