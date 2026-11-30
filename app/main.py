@@ -22,10 +22,12 @@ Conventions
 """
 import importlib
 import logging
+import time
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel
 from sqlalchemy import text
 
@@ -54,6 +56,7 @@ ROUTER_MODULES = [
     "notifications",
     "audit",
     "admin_jobs",
+    "search",
 ]
 
 OPENAPI_TAGS = [
@@ -71,6 +74,7 @@ OPENAPI_TAGS = [
     {"name": "notifications", "description": "In-app notifications"},
     {"name": "audit", "description": "Audit log"},
     {"name": "admin-jobs", "description": "Manual triggers for background jobs (demo)"},
+    {"name": "search", "description": "Tenant-scoped global search"},
     {"name": "health", "description": "Service liveness and database readiness checks"},
 ]
 
@@ -148,6 +152,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(GZipMiddleware, minimum_size=500)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
@@ -156,6 +161,15 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def add_process_time_header(request: Request, call_next):
+    start = time.perf_counter()
+    response = await call_next(request)
+    elapsed_ms = (time.perf_counter() - start) * 1000
+    response.headers["X-Process-Time"] = f"{elapsed_ms:.1f}ms"
+    return response
 
 register_error_handlers(app)
 register_routers(app)

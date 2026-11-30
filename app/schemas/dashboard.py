@@ -67,6 +67,18 @@ class TicketStats(BaseModel):
     open_by_priority: Dict[str, int]
 
 
+class CustomerStats(BaseModel):
+    total: int = 0
+
+
+class RecentActivityItem(BaseModel):
+    id: int
+    title: str
+    detail: str
+    status: str
+    time: str
+
+
 class AdminDashboard(BaseModel):
     period_days: int
     generated_at: datetime
@@ -75,6 +87,8 @@ class AdminDashboard(BaseModel):
     payments: PaymentStats
     tickets: TicketStats
     sla: SlaPerformance
+    customers: CustomerStats = CustomerStats()
+    recent_activity: List[RecentActivityItem] = []
 
 
 # ------------------------------------------------------------------ agent
