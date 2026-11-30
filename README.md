@@ -404,6 +404,15 @@ The backend structure defines the following settings:
 Use `.env.example` as the source of truth for the exact variable format
 expected by the application.
 
+Generate a production JWT secret with:
+
+```powershell
+python -m scripts.generate_secret_key
+```
+
+Copy the printed `SECRET_KEY` value into the Render environment settings. Keep
+the same value after deployment; changing it invalidates existing login tokens.
+
 **Security notes**
 
 -   Never commit `.env` or real credentials.
