@@ -37,13 +37,13 @@ class Settings:
         origin.strip().rstrip("/")
         for origin in os.getenv(
             "CORS_ORIGINS",
-            "http://localhost:5173, https://subscription-billing-customer-support.netlify.app, https://subscription-billing-customer-support.vercel.app",
+            "http://localhost:5173, https://subscription-billing-customer-support.vercel.app",
         ).split(",")
         if origin.strip()
     ]
     CORS_ORIGIN_REGEX: str = os.getenv(
         "CORS_ORIGIN_REGEX",
-        r"https://.*\.(vercel|netlify)\.app",
+        r"https://.*\.vercel\.app",
     ).strip()
     DEFAULT_TAX_PERCENT: float = float(os.getenv("DEFAULT_TAX_PERCENT", "0"))
 
