@@ -56,3 +56,24 @@ def decode_token(token: str) -> dict:
         return jwt.decode(token, settings.SECRET_KEY, algorithms=[ALGORITHM])
     except JWTError as exc:
         raise Unauthorized("Invalid or expired authentication token") from exc
+
+
+def create_password_reset_token(user_id: int) -> str:
+    now = datetime.now(timezone.utc)
+    payload = {
+        "sub": str(user_id),
+        "purpose": "password_reset",
+        "iat": now,
+        "exp": now + timedelta(minutes=15),
+    }
+    return jwt.encode(payload, settings.SECRET_KEY, algorithm=ALGORITHM)
+
+
+def verify_password_reset_token(token: str) -> int:
+    payload = decode_token(token)
+    if payload.get("purpose") != "password_reset":
+        raise Unauthorized("Invalid password reset token")
+    try:
+        return int(payload["sub"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise Unauthorized("Invalid password reset token") from exc

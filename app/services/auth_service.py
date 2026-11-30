@@ -7,9 +7,13 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.enums import OrganizationStatus, Role
 from app.core.exceptions import BusinessRuleError, Unauthorized
-from app.core.security import create_access_token, hash_password, verify_password
+from app.core.security import (
+    create_access_token, create_password_reset_token, hash_password, verify_password,
+    verify_password_reset_token,
+)
 from app.models.customer import Customer
 from app.models.organization import Organization
 from app.models.user import User
@@ -98,3 +102,24 @@ def authenticate(db: Session, email: str, password: str) -> User:
 def build_token_response(user: User) -> TokenResponse:
     token = create_access_token(user.id, user.role, user.organization_id)
     return TokenResponse(access_token=token, token_type="bearer", user=user)
+
+
+def request_password_reset(db: Session, email: str) -> str | None:
+    normalized_email = email.strip().lower()
+    user = db.scalar(select(User).where(User.email == normalized_email, User.is_active.is_(True)))
+    if user is None:
+        return None
+    token = create_password_reset_token(user.id)
+    # Only return the token directly when running in non-production / test-email environments
+    if settings.ENV != "production" or settings.ALLOW_TEST_EMAILS:
+        return token
+    return None
+
+
+def reset_password(db: Session, token: str, new_password: str) -> None:
+    user_id = verify_password_reset_token(token)
+    user = db.get(User, user_id)
+    if user is None or not user.is_active:
+        raise Unauthorized("User not found or inactive")
+    user.password_hash = hash_password(new_password)
+    db.flush()

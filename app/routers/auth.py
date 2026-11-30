@@ -15,7 +15,8 @@ from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models.user import User
 from app.schemas.auth import (
-    OrganizationRegisterRequest, PasswordChange, ProfileUpdate, RegisterRequest, TokenResponse, UserOut,
+    ForgotPasswordRequest, ForgotPasswordResponse, OrganizationRegisterRequest, PasswordChange,
+    ProfileUpdate, RegisterRequest, ResetPasswordRequest, TokenResponse, UserOut,
 )
 from app.schemas.common import Message
 from app.services import auth_service
@@ -82,6 +83,26 @@ def change_password(data: PasswordChange, user: Annotated[User, Depends(get_curr
         auth_service.change_password(db, user, data.current_password, data.new_password)
         db.commit()
         return {"message": "Password changed"}
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.post("/forgot-password", response_model=ForgotPasswordResponse, response_model_exclude_none=True)
+def forgot_password(data: ForgotPasswordRequest, db: Session = Depends(get_db)):
+    token = auth_service.request_password_reset(db, data.email)
+    return {
+        "message": "If an account with that email exists, password reset instructions have been prepared.",
+        "reset_token": token,
+    }
+
+
+@router.post("/reset-password", response_model=Message)
+def reset_password(data: ResetPasswordRequest, db: Session = Depends(get_db)):
+    try:
+        auth_service.reset_password(db, data.token, data.new_password)
+        db.commit()
+        return {"message": "Password has been reset"}
     except Exception:
         db.rollback()
         raise

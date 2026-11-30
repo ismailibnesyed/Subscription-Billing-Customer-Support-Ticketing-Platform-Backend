@@ -11,23 +11,27 @@ from sqlalchemy.pool import NullPool, StaticPool
 
 from app.core.config import settings
 
-_connect_args = (
-    {"check_same_thread": False}
-    if settings.DATABASE_URL.startswith("sqlite")
-    else {}
-)
+_is_sqlite = settings.DATABASE_URL.startswith("sqlite")
+_connect_args = {"check_same_thread": False} if _is_sqlite else {}
 
 if settings.DATABASE_URL in {"sqlite://", "sqlite:///:memory:"}:
     _engine_options = {"poolclass": StaticPool}
-elif ":6543/" in settings.DATABASE_URL:
-    # Supabase transaction pooler (port 6543) handles pooling externally
-    _engine_options = {"poolclass": NullPool}
-else:
+    _pool_pre_ping = False
+elif _is_sqlite:
     _engine_options = {}
+    _pool_pre_ping = False
+elif ":6543/" in settings.DATABASE_URL:
+    # Supabase transaction pooler (port 6543) handles pooling externally;
+    # skip pool_pre_ping to avoid an extra SELECT 1 roundtrip on every checkout.
+    _engine_options = {"poolclass": NullPool}
+    _pool_pre_ping = False
+else:
+    _engine_options = {"pool_size": 5, "max_overflow": 10, "pool_recycle": 300}
+    _pool_pre_ping = True
 
 engine = create_engine(
     settings.DATABASE_URL,
-    pool_pre_ping=True,
+    pool_pre_ping=_pool_pre_ping,
     connect_args=_connect_args,
     **_engine_options,
 )

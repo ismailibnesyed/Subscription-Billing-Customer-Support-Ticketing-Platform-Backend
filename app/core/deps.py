@@ -25,7 +25,8 @@ Swagger: click "Authorize" and paste the token only (no "Bearer " prefix).
 from typing import Annotated
 from fastapi import Depends
 from fastapi.security import OAuth2PasswordBearer
-from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import Session, joinedload
 
 from app.core.database import get_db
 from app.core.enums import OrganizationStatus, Role
@@ -48,12 +49,16 @@ def get_current_user(
     except (TypeError, ValueError) as exc:
         raise Unauthorized("Invalid authentication token") from exc
 
-    user = db.get(User, user_id)
+    user = db.scalar(
+        select(User)
+        .options(joinedload(User.organization), joinedload(User.customer_profile))
+        .where(User.id == user_id)
+    )
     if user is None or not user.is_active:
         raise Unauthorized("User not found or inactive")
 
     if user.organization_id is not None:
-        organization = db.get(Organization, user.organization_id)
+        organization = user.organization
         if organization is None or organization.status != OrganizationStatus.ACTIVE:
             raise Forbidden("Your organization is disabled")
 

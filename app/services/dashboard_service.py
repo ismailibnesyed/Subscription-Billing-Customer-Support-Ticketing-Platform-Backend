@@ -22,8 +22,8 @@ from datetime import timedelta
 from decimal import Decimal
 from typing import Optional
 
-from sqlalchemy import exists, func, or_, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy import case, exists, func, or_, select
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.enums import (
     AttemptStatus, BillingPeriod, InvoiceStatus, OrganizationStatus, PaymentStatus, RefundStatus,
@@ -31,12 +31,13 @@ from app.core.enums import (
 )
 from app.core.exceptions import Forbidden
 from app.models import (
-    Customer, Invoice, Organization, Payment, PaymentAttempt, Plan, Refund, Subscription, Ticket, User,
+    AuditLog, Customer, Invoice, Organization, Payment, PaymentAttempt, Plan, Refund, Subscription, Ticket, User,
 )
 from app.schemas.customer import CustomerInvoiceSummary, PaymentSummary, SubscriptionSummary, TicketSummary
 from app.schemas.dashboard import (
-    AdminDashboard, AgentDashboard, CustomerDashboard, MonthRevenue, OrganizationRow, PaymentStats,
-    PlatformDashboard, RevenueOverview, SlaPerformance, SubscriptionStats, TicketStats,
+    AdminDashboard, AgentDashboard, CustomerDashboard, CustomerStats, MonthRevenue, OrganizationRow,
+    PaymentStats, PlatformDashboard, RecentActivityItem, RevenueOverview, SlaPerformance,
+    SubscriptionStats, TicketStats,
 )
 from app.schemas.ticket import TicketOut
 from app.services import customer_service, notification_service
@@ -95,26 +96,35 @@ def _mrr_arr(db: Session, organization_id: Optional[int] = None):
     return to_money(mrr), to_money(arr)
 
 
+def _flag_sum(cond) -> object:
+    return func.coalesce(func.sum(case((cond, 1), else_=0)), 0)
+
+
 def _sla_performance(db: Session, scope: tuple, since) -> SlaPerformance:
     """SLA numbers for tickets in `scope` (org / agent conditions) created since `since`."""
-    in_period = (*scope, Ticket.created_at >= since)
-
-    fr_base = (*in_period, Ticket.first_response_due.is_not(None),
-               or_(Ticket.first_responded_at.is_not(None), Ticket.first_response_breached.is_(True)))
-    fr_measured = _count(db, Ticket, *fr_base)
-    fr_met = _count(db, Ticket, *fr_base, Ticket.first_responded_at.is_not(None),
-                    Ticket.first_response_breached.is_(False))
-
-    res_base = (*in_period, Ticket.resolution_due.is_not(None),
-                or_(Ticket.resolved_at.is_not(None), Ticket.resolution_breached.is_(True)))
-    res_measured = _count(db, Ticket, *res_base)
-    res_met = _count(db, Ticket, *res_base, Ticket.resolved_at.is_not(None),
-                     Ticket.resolution_breached.is_(False))
-
-    breached_open = _count(
-        db, Ticket, *scope, Ticket.status.in_(OPEN_STATUSES),
-        or_(Ticket.first_response_breached.is_(True), Ticket.resolution_breached.is_(True)),
+    in_period = (Ticket.created_at >= since)
+    fr_eligible = (
+        in_period
+        & Ticket.first_response_due.is_not(None)
+        & or_(Ticket.first_responded_at.is_not(None), Ticket.first_response_breached.is_(True))
     )
+    res_eligible = (
+        in_period
+        & Ticket.resolution_due.is_not(None)
+        & or_(Ticket.resolved_at.is_not(None), Ticket.resolution_breached.is_(True))
+    )
+    fr_measured, fr_met, res_measured, res_met, breached_open = db.execute(
+        select(
+            _flag_sum(fr_eligible),
+            _flag_sum(fr_eligible & Ticket.first_responded_at.is_not(None) & Ticket.first_response_breached.is_(False)),
+            _flag_sum(res_eligible),
+            _flag_sum(res_eligible & Ticket.resolved_at.is_not(None) & Ticket.resolution_breached.is_(False)),
+            _flag_sum(
+                Ticket.status.in_(OPEN_STATUSES)
+                & or_(Ticket.first_response_breached.is_(True), Ticket.resolution_breached.is_(True))
+            ),
+        ).where(*scope)
+    ).one()
     return SlaPerformance(
         first_response_met_percent=_percent(fr_met, fr_measured),
         resolution_met_percent=_percent(res_met, res_measured),
@@ -171,26 +181,28 @@ def admin_dashboard(db: Session, user: User, days: int = 30) -> AdminDashboard:
         net=to_money(collected - refunded), by_month=_revenue_by_month(db, org),
     )
 
-    # --- subscriptions
-    by_status = dict(db.execute(
-        select(Subscription.status, func.count()).where(Subscription.organization_id == org).group_by(Subscription.status)
-    ).all())
-    base = (
-        Subscription.organization_id == org,
-        Subscription.start_date < since,
-        or_(Subscription.cancelled_at.is_(None), Subscription.cancelled_at >= since),
+    # --- subscriptions (single conditional-aggregation query)
+    sub_base_cond = (
+        (Subscription.start_date < since)
+        & or_(Subscription.cancelled_at.is_(None), Subscription.cancelled_at >= since)
     )
-    base_count = _count(db, Subscription, *base)
-    churned = _count(db, Subscription, *base, Subscription.cancelled_at.is_not(None), Subscription.cancelled_at >= since)
+    active_c, paused_c, past_due_c, base_count, churned, new_in_period, cancelled_in_period = db.execute(
+        select(
+            _flag_sum(Subscription.status == SubscriptionStatus.ACTIVE),
+            _flag_sum(Subscription.status == SubscriptionStatus.PAUSED),
+            _flag_sum(Subscription.status == SubscriptionStatus.PAST_DUE),
+            _flag_sum(sub_base_cond),
+            _flag_sum(sub_base_cond & Subscription.cancelled_at.is_not(None) & (Subscription.cancelled_at >= since)),
+            _flag_sum(Subscription.start_date >= since),
+            _flag_sum(Subscription.cancelled_at.is_not(None) & (Subscription.cancelled_at >= since)),
+        ).where(Subscription.organization_id == org)
+    ).one()
     subscriptions = SubscriptionStats(
-        active=by_status.get(SubscriptionStatus.ACTIVE, 0),
-        paused=by_status.get(SubscriptionStatus.PAUSED, 0),
-        past_due=by_status.get(SubscriptionStatus.PAST_DUE, 0),
-        new_in_period=_count(db, Subscription, Subscription.organization_id == org, Subscription.start_date >= since),
-        cancelled_in_period=_count(
-            db, Subscription, Subscription.organization_id == org,
-            Subscription.cancelled_at.is_not(None), Subscription.cancelled_at >= since,
-        ),
+        active=active_c,
+        paused=paused_c,
+        past_due=past_due_c,
+        new_in_period=new_in_period,
+        cancelled_in_period=cancelled_in_period,
         churn_rate_percent=_percent(churned, base_count),
     )
 
@@ -213,20 +225,50 @@ def admin_dashboard(db: Session, user: User, days: int = 30) -> AdminDashboard:
         recovered_count=recovered_count, recovered_amount=to_money(_dec(recovered_amount)),
     )
 
-    # --- tickets
+    # --- tickets (single conditional-aggregation query + priority breakdown)
     scope = (Ticket.organization_id == org,)
+    t_open, t_unassigned, t_escalated, t_created, t_resolved = db.execute(
+        select(
+            _flag_sum(Ticket.status.in_(OPEN_STATUSES)),
+            _flag_sum(Ticket.status.in_(OPEN_STATUSES) & Ticket.assigned_agent_id.is_(None)),
+            _flag_sum(Ticket.status == TicketStatus.ESCALATED),
+            _flag_sum(Ticket.created_at >= since),
+            _flag_sum(Ticket.resolved_at.is_not(None) & (Ticket.resolved_at >= since)),
+        ).where(*scope)
+    ).one()
     tickets = TicketStats(
-        open=_count(db, Ticket, *scope, Ticket.status.in_(OPEN_STATUSES)),
-        unassigned=_count(db, Ticket, *scope, Ticket.status.in_(OPEN_STATUSES), Ticket.assigned_agent_id.is_(None)),
-        escalated=_count(db, Ticket, *scope, Ticket.status == TicketStatus.ESCALATED),
-        created_in_period=_count(db, Ticket, *scope, Ticket.created_at >= since),
-        resolved_in_period=_count(db, Ticket, *scope, Ticket.resolved_at.is_not(None), Ticket.resolved_at >= since),
+        open=t_open,
+        unassigned=t_unassigned,
+        escalated=t_escalated,
+        created_in_period=t_created,
+        resolved_in_period=t_resolved,
         open_by_priority=_priority_counts(db, *scope),
     )
+
+    total_customers = _count(db, Customer, Customer.organization_id == org)
+    recent_logs = db.scalars(
+        select(AuditLog)
+        .options(joinedload(AuditLog.actor))
+        .where(AuditLog.organization_id == org)
+        .order_by(AuditLog.id.desc())
+        .limit(6)
+    ).all()
+    recent_activity = [
+        RecentActivityItem(
+            id=log.id,
+            title=log.action.replace(".", " · ").replace("_", " ").title(),
+            detail=f"{log.entity_type.title()} #{log.entity_id}" if log.entity_id else log.entity_type.title(),
+            status="completed",
+            time=log.created_at.strftime("%b %d, %H:%M") if log.created_at else "",
+        )
+        for log in recent_logs
+    ]
 
     return AdminDashboard(
         period_days=days, generated_at=now, revenue=revenue, subscriptions=subscriptions,
         payments=payments, tickets=tickets, sla=_sla_performance(db, scope, since),
+        customers=CustomerStats(total=total_customers),
+        recent_activity=recent_activity,
     )
 
 
@@ -253,15 +295,24 @@ def agent_dashboard(db: Session, user: User, days: int = 7) -> AgentDashboard:
         remaining = [r for r in (out.first_response_remaining_seconds, out.resolution_remaining_seconds) if r is not None]
         return (0, min(remaining)) if remaining else (1, 0)   # closest / most overdue deadline first
 
+    overdue_count, resolved_count = db.execute(
+        select(
+            _flag_sum(
+                Ticket.status.in_(OPEN_STATUSES)
+                & or_(Ticket.first_response_breached.is_(True), Ticket.resolution_breached.is_(True))
+            ),
+            _flag_sum(Ticket.resolved_at.is_not(None) & (Ticket.resolved_at >= since)),
+        ).where(*scope)
+    ).one()
+
     return AgentDashboard(
         period_days=days,
         generated_at=now,
         open_tickets=sum(open_by_status.values()),
         waiting_customer=open_by_status[TicketStatus.WAITING_CUSTOMER.value],
         escalated=open_by_status[TicketStatus.ESCALATED.value],
-        overdue=_count(db, Ticket, *scope, Ticket.status.in_(OPEN_STATUSES),
-                       or_(Ticket.first_response_breached.is_(True), Ticket.resolution_breached.is_(True))),
-        resolved_in_period=_count(db, Ticket, *scope, Ticket.resolved_at.is_not(None), Ticket.resolved_at >= since),
+        overdue=overdue_count,
+        resolved_in_period=resolved_count,
         open_by_priority=_priority_counts(db, *scope),
         open_by_status=open_by_status,
         sla=_sla_performance(db, scope, since),
